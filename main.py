@@ -17,7 +17,9 @@ OUTPUT_PATH = "/output/entry.txt"
 
 def validate(text):
     """Return (ok, reason). The gate: UTF-8, 1-200 chars, not only whitespace,
-    no newline/CR, no control characters."""
+    no newline/CR, no control characters. Also rejects lone surrogates and
+    anything else that cannot be encoded as UTF-8: the gate reads the file
+    back as UTF-8, so text that fails encoding here could never pass there."""
     if not isinstance(text, str):
         return False, "not a string"
     if text == "":
@@ -31,6 +33,10 @@ def validate(text):
     for ch in text:
         if ord(ch) < 32 or ord(ch) == 127:
             return False, "contains control character U+%04X" % ord(ch)
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False, "not UTF-8 encodable (lone surrogate)"
     return True, "ok"
 
 
@@ -42,6 +48,14 @@ def main():
     # No trailing newline: exactly one line, byte-identical every run.
     with open(OUTPUT_PATH, "w", encoding="utf-8", newline="") as f:
         f.write(ENTRY)
+    # Round-trip check: what the grader will read back must be byte-identical
+    # to what we wrote — a silent write/encoding failure must fail loudly
+    # here, not at the gate.
+    with open(OUTPUT_PATH, "rb") as f:
+        written = f.read()
+    if written != ENTRY.encode("utf-8"):
+        raise SystemExit("round-trip check failed: file on disk differs "
+                         "from ENTRY")
 
 
 if __name__ == "__main__":

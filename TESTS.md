@@ -16,6 +16,10 @@ no trailing newline: True
 decodes UTF-8: True
 ENTRY len: 110
 ```
+(main.py also performs a round-trip check after writing: it reads
+`/output/entry.txt` back as bytes and exits non-zero if the file differs
+from `ENTRY.encode("utf-8")` — so a silent write/encoding failure fails
+loudly here instead of at the gate.)
 
 Result: **PASS** — deterministic, exactly one line, no trailing newline,
 110 bytes (gate: 1–200 chars).
@@ -32,10 +36,16 @@ Result: **PASS** — deterministic, exactly one line, no trailing newline,
 | negative: CR inside | `"hello\rworld"` | invalid | invalid (contains newline/CR) | PASS |
 | negative: control char | `"hello\x01world"` | invalid | invalid (contains control character U+0001) | PASS |
 | negative: tab inside | `"hello\tworld"` | invalid | invalid (contains control character U+0009) | PASS |
+| negative: lone high surrogate | `"hello\ud800world"` | invalid | invalid (not UTF-8 encodable (lone surrogate)) | PASS |
+| negative: lone low surrogate | `"hello\udc00world"` | invalid | invalid (not UTF-8 encodable (lone surrogate)) | PASS |
+| negative: non-string | `123` | invalid | invalid (not a string) | PASS |
+| positive: non-ASCII valid | `"héllo wörld — ✓"` | valid | valid (ok) | PASS |
 | boundary: 200 chars | `"y" * 200` | valid | valid (ok) | PASS |
 | boundary: 1 char | `"!"` | valid | valid (ok) | PASS |
 
-Result: **PASS — 10/10, 0 failures.**
+Result: **PASS — 14/14, 0 failures.** (The two lone-surrogate cases and the
+non-string / non-ASCII cases were added with the 2026-11-28 revision of
+`main.py` that hardened `validate()` against non-UTF-8-encodable input.)
 
 ## 3. Gate check (sealed scorer replica)
 
